@@ -136,6 +136,7 @@ class AccountTest extends TestCase
     {
         return array_replace([
             'name' => 'Friend',
+            'username' => 'friend',
             'email' => 'friend@example.com',
             'password' => 'test-password',
             'password_confirmation' => 'test-password',

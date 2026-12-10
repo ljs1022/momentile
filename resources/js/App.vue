@@ -1,7 +1,12 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
+import AccountActivity from './AccountActivity.vue';
+import PostPanel from './PostPanel.vue';
+import ProfilePanel from './ProfilePanel.vue';
 
 const path = window.location.pathname;
+const profileId = path.match(/^\/users\/(\d+)\/?$/)?.[1] ?? '';
+const postId = path.match(/^\/posts\/(\d+)\/?$/)?.[1] ?? '';
 const query = new URLSearchParams(window.location.search);
 const mode = ref(path.startsWith('/reset-password/') ? 'reset' : 'login');
 const user = ref(null);
@@ -10,6 +15,7 @@ const busy = ref(false);
 const message = ref('');
 const form = reactive({
     name: '',
+    username: '',
     email: query.get('email') ?? '',
     password: '',
     password_confirmation: '',
@@ -22,7 +28,7 @@ const titles = {
 };
 const needsConfirmation = computed(() => ['register', 'reset'].includes(mode.value));
 
-async function request(endpoint, data) {
+async function request(endpoint, data, method = data === undefined ? 'GET' : 'POST') {
     const headers = { Accept: 'application/json' };
 
     if (data !== undefined) {
@@ -33,13 +39,13 @@ async function request(endpoint, data) {
         if (!cookie) throw new Error('無法確認網頁工作階段，請重新整理。');
 
         headers['X-XSRF-TOKEN'] = decodeURIComponent(cookie.slice('XSRF-TOKEN='.length));
-        headers['Content-Type'] = 'application/json';
+        if (!(data instanceof FormData)) headers['Content-Type'] = 'application/json';
     }
 
     const response = await fetch('/api/' + endpoint, {
-        method: data === undefined ? 'GET' : 'POST',
+        method,
         headers,
-        body: data === undefined ? undefined : JSON.stringify(data),
+        body: data instanceof FormData ? data : JSON.stringify(data),
     });
 
     if (!response.ok) {
@@ -47,15 +53,19 @@ async function request(endpoint, data) {
         const validation = Object.keys(details.errors ?? {}).length > 0;
         const fallback = {
             401: '登入失敗，請確認 Email 和密碼。',
+            403: '你目前沒有權限執行這個操作。',
+            404: '找不到內容，或你目前無法查看。',
+            413: '上傳內容超過大小限制。',
             419: '工作階段已過期，請重新整理後重試。',
             422: validation ? '請確認欄位格式，並檢查兩次密碼是否一致。' : '重設連結無效或已過期，請重新申請。',
             429: '操作過於頻繁，請稍後再試。',
         };
 
-        throw new Error(fallback[response.status] ?? '操作失敗，請稍後再試。');
+        const fieldError = details.errors?.username?.[0] ?? details.errors?.body?.[0] ?? details.errors?.photos?.[0];
+        throw new Error(fieldError ?? fallback[response.status] ?? '操作失敗，請稍後再試。');
     }
 
-    return response.status === 200 ? await response.json() : null;
+    return [200, 201].includes(response.status) ? await response.json() : null;
 }
 
 onMounted(async () => {
@@ -91,11 +101,11 @@ async function perform(action) {
 
 function submit() {
     return perform(async () => {
-        const { email, name, password, password_confirmation } = form;
+        const { email, name, username, password, password_confirmation } = form;
 
         switch (mode.value) {
             case 'register':
-                await request('register', { email, name, password, password_confirmation });
+                await request('register', { email, name, username, password, password_confirmation });
                 changeMode('login');
                 message.value = '請檢查信箱，或前往登入／忘記密碼。';
                 break;
@@ -144,12 +154,24 @@ function logout() {
 <template>
     <main>
         <h1>Momentile</h1>
-        <template v-if="ready">
+        <template v-if="profileId">
+            <a href="/">首頁</a>
+            <ProfilePanel :request="request" :profile-id="profileId" />
+        </template>
+        <template v-else-if="postId">
+            <a href="/">首頁</a>
+            <PostPanel :request="request" :post-id="postId" />
+        </template>
+        <template v-else-if="ready">
             <section v-if="user && mode !== 'reset'">
                 <h2>{{ user.email_verified ? '帳號已啟用' : '等待 Email 驗證' }}</h2>
                 <template v-if="!user.email_verified">
                     <p>請點擊驗證信中的連結啟用帳號。</p>
                     <button type="button" :disabled="busy" @click="resend">重寄驗證信</button>
+                </template>
+                <template v-else>
+                    <AccountActivity :request="request" />
+                    <ProfilePanel :request="request" />
                 </template>
                 <button type="button" :disabled="busy" @click="logout">登出</button>
             </section>
@@ -157,8 +179,12 @@ function logout() {
                 <h2>{{ titles[mode] }}</h2>
                 <form @submit.prevent="submit">
                     <label v-if="mode === 'register'">
-                        名稱
+                        顯示名稱
                         <input v-model="form.name" autocomplete="name" maxlength="80" required>
+                    </label>
+                    <label v-if="mode === 'register'">
+                        帳號名稱（@username）
+                        <input v-model.trim="form.username" autocomplete="username" pattern="[A-Za-z0-9_]{3,30}" required>
                     </label>
                     <label>
                         Email

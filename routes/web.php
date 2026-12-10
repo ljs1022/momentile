@@ -1,10 +1,15 @@
 <?php
 
 use App\Http\Controllers\AccountController;
+use App\Http\Controllers\PostController;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'app');
 Route::view('/login', 'app')->name('login');
+Route::view('/users/{user}', 'app')->whereNumber('user');
+Route::view('/posts/{post}', 'app')->whereNumber('post');
+Route::get('/posts/{post}/photos/{photo}', [PostController::class, 'photo'])
+    ->whereNumber(['post', 'photo'])->scopeBindings()->middleware('auth.session')->name('posts.photo');
 Route::view('/reset-password/{token}', 'app')->name('password.reset');
 
 Route::controller(AccountController::class)->group(function (): void {

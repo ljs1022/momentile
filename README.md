@@ -19,6 +19,8 @@ docker compose exec app php artisan migrate
 
 開啟 [Momentile](http://localhost:8000)，即可註冊或登入。
 
+完成 Email 驗證後可建立貼文。每篇可附 0～10 張照片，接受每張 5 MB 以內的 JPEG、PNG 和 WebP。照片存放於本機私有磁碟，讀取時會檢查貼文權限。
+
 若本機 8000 埠已被占用，可在 `.env` 設定 `APP_PORT` 並同步更新 `APP_URL` 的埠號。MySQL 只對 Compose 內部網路開放。
 
 修改 Vue 後，執行 `docker compose run --rm node npm run build` 更新網頁資源。用 `docker compose down` 停止本機服務，MySQL 資料會保留在 Docker volume。

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Auth\Events\Registered;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Auth\EmailVerificationRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -12,7 +13,9 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password as PasswordRule;
+use Illuminate\Validation\ValidationException;
 
 class AccountController extends Controller
 {
@@ -20,16 +23,27 @@ class AccountController extends Controller
 
     public function register(Request $request): Response
     {
+        $request->merge(['username' => is_string($request->username) ? strtolower($request->username) : $request->username]);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:80'],
+            'username' => [...User::USERNAME_RULES, Rule::unique(User::class)],
             'email' => ['required', 'email', 'max:255'],
             'password' => ['required', 'string', 'confirmed', PasswordRule::min(8), self::PASSWORD_FORMAT],
         ]);
 
-        $user = User::createOrFirst(
-            ['email' => Str::lower($data['email'])],
-            ['name' => $data['name'], 'password' => $data['password']],
-        );
+        try {
+            $user = User::createOrFirst(
+                ['email' => Str::lower($data['email'])],
+                [
+                    'name' => $data['name'],
+                    'password' => $data['password'],
+                    'username' => $data['username'],
+                    'username_changed_at' => now(),
+                ],
+            );
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages(['username' => '這個帳號名稱已被使用。']);
+        }
 
         if ($user->wasRecentlyCreated) {
             event(new Registered($user));
