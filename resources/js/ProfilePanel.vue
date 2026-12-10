@@ -8,6 +8,7 @@ const props = defineProps({
     profileId: { type: String, default: '' },
 });
 const own = ref(null);
+const draft = ref(null);
 const profile = ref(null);
 const results = ref(null);
 const query = ref('');
@@ -31,6 +32,7 @@ async function loadProfile() {
         profile.value = await props.request('profiles/' + props.profileId);
     } else {
         own.value = await props.request('profile');
+        draft.value = { ...own.value };
     }
 }
 
@@ -38,8 +40,9 @@ onMounted(() => perform(loadProfile));
 
 function save() {
     return perform(async () => {
-        const { username, name, bio, is_private } = own.value;
+        const { username, name, bio, is_private } = draft.value;
         own.value = await props.request('profile', { username, name, bio, is_private }, 'PATCH');
+        draft.value = { ...own.value };
         message.value = '個人資料已儲存。';
     });
 }
@@ -75,24 +78,25 @@ function nextChange(date) {
         <h2>{{ profile.name }}</h2>
         <p>@{{ profile.username }} · {{ profile.is_private ? '私人帳號' : '公開帳號' }}</p>
         <p v-if="profile.bio">{{ profile.bio }}</p>
+        <p v-if="!profile.can_view_lists">這是私人帳號。追蹤申請獲准後，就能查看貼文。</p>
         <FollowPanel :profile="profile" :request="request" @refresh="perform(loadProfile)" />
         <PostPanel v-if="profile.can_view_lists" :request="request" :profile-id="profileId" />
     </section>
-    <section v-if="own">
-        <PostPanel v-if="own.next_username_change_at" :request="request" can-publish />
+    <section v-if="own && draft">
+        <PostPanel v-if="own.username" :request="request" can-publish />
         <h2>個人設定</h2>
         <p v-if="!own.username">請先設定你的帳號名稱。</p>
         <form @submit.prevent="save">
             <label>帳號名稱
-                <input v-model.trim="own.username" pattern="[A-Za-z0-9_]{3,30}" required>
+                <input v-model.trim="draft.username" pattern="[A-Za-z0-9_]{3,30}" required>
             </label>
             <p v-if="nextChange(own.next_username_change_at)">下次可改名：{{ nextChange(own.next_username_change_at) }}</p>
-            <label>顯示名稱 <input v-model.trim="own.name" maxlength="80" required></label>
-            <label>簡介 <textarea v-model="own.bio" maxlength="160"></textarea></label>
-            <label><span><input v-model="own.is_private" type="checkbox"> 私人帳號</span></label>
+            <label>顯示名稱 <input v-model.trim="draft.name" maxlength="80" required></label>
+            <label>簡介 <textarea v-model="draft.bio" maxlength="160"></textarea></label>
+            <label><span><input v-model="draft.is_private" type="checkbox"> 私人帳號</span></label>
             <button :disabled="busy">儲存</button>
         </form>
-        <template v-if="own.next_username_change_at">
+        <template v-if="own.username">
             <p><a :href="'/users/' + own.id">開啟我的個人頁</a></p>
             <img v-if="own.avatar_url" :src="own.avatar_url" width="80" height="80" alt="">
             <label>更新頭像 <input type="file" accept="image/jpeg,image/png,image/webp" :disabled="busy" @change="upload"></label>

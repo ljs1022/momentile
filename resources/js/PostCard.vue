@@ -4,6 +4,7 @@ import { ref } from 'vue';
 const props = defineProps({
     post: { type: Object, required: true },
     request: { type: Function, required: true },
+    detail: { type: Boolean, default: false },
 });
 const emit = defineEmits(['updated', 'deleted']);
 const image = ref(0);
@@ -63,6 +64,15 @@ function remove() {
         emit('deleted', props.post.id);
     });
 }
+
+async function copyLink() {
+    try {
+        await navigator.clipboard.writeText(new URL('/posts/' + props.post.id, window.location.origin).href);
+        message.value = '已複製貼文連結。';
+    } catch {
+        message.value = '無法存取剪貼簿，可從瀏覽器網址列複製。';
+    }
+}
 </script>
 
 <template>
@@ -85,7 +95,8 @@ function remove() {
             <button type="button" :disabled="busy" @click="editing = false">取消</button>
         </form>
         <p v-else-if="post.body" class="body">{{ post.body }}</p>
-        <p v-if="!editing"><a :href="'/posts/' + post.id">貼文連結</a></p>
+        <p v-if="!editing && !detail"><a :href="'/posts/' + post.id">查看貼文</a></p>
+        <button v-if="detail && !editing" type="button" @click="copyLink">複製貼文連結</button>
         <div v-if="post.can_edit && !editing">
             <button type="button" :disabled="busy" @click="edit">修改文字</button>
             <button type="button" :disabled="busy" @click="remove">刪除</button>

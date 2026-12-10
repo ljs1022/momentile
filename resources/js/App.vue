@@ -50,19 +50,27 @@ async function request(endpoint, data, method = data === undefined ? 'GET' : 'PO
 
     if (!response.ok) {
         const details = await response.json().catch(() => ({}));
-        const validation = Object.keys(details.errors ?? {}).length > 0;
+        const errors = details.errors ?? {};
+        const photoError = Object.keys(errors).some(field => field === 'photos' || field.startsWith('photos.'));
         const fallback = {
-            401: '登入失敗，請確認 Email 和密碼。',
+            401: endpoint === 'login' ? '登入失敗，請確認 Email 和密碼。' : '請重新登入後再試。',
             403: '你目前沒有權限執行這個操作。',
             404: '找不到內容，或你目前無法查看。',
             413: '上傳內容超過大小限制。',
             419: '工作階段已過期，請重新整理後重試。',
-            422: validation ? '請確認欄位格式，並檢查兩次密碼是否一致。' : '重設連結無效或已過期，請重新申請。',
+            422: '請確認輸入內容後再試。',
             429: '操作過於頻繁，請稍後再試。',
         };
 
-        const fieldError = details.errors?.username?.[0] ?? details.errors?.body?.[0] ?? details.errors?.photos?.[0];
-        throw new Error(fieldError ?? fallback[response.status] ?? '操作失敗，請稍後再試。');
+        let validationMessage;
+        if (response.status === 422) {
+            if (photoError) validationMessage = '每篇最多 10 張照片。請選擇每張 5 MB 以內的 JPEG、PNG 或 WebP。';
+            else if (errors.avatar) validationMessage = '請選擇 2 MB 以內的 JPEG、PNG 或 WebP 頭像。';
+            else if (errors.password) validationMessage = '請確認密碼格式及兩次輸入是否一致。';
+            else if (endpoint === 'reset-password' && !Object.keys(errors).length) validationMessage = '重設連結無效或已過期，請重新申請。';
+            else validationMessage = errors.username?.[0] ?? errors.body?.[0];
+        }
+        throw new Error(validationMessage ?? fallback[response.status] ?? '操作失敗，請稍後再試。');
     }
 
     return [200, 201].includes(response.status) ? await response.json() : null;

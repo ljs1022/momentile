@@ -131,7 +131,7 @@ function remove(id) {
                 <span v-else>{{ post.body }}</span>
             </a>
         </div>
-        <PostCard v-for="post in profileId ? [] : posts" :key="post.id" :post="post" :request="request" @updated="update" @deleted="remove" />
+        <PostCard v-for="post in profileId ? [] : posts" :key="post.id" :post="post" :request="request" :detail="Boolean(postId)" @updated="update" @deleted="remove" />
         <PostInteractions v-if="postId && posts.length" :post-id="posts[0].id" :request="request" />
         <button v-if="cursor" type="button" :disabled="busy" @click="load">載入更多</button>
     </section>

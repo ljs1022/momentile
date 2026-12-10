@@ -71,9 +71,16 @@ function remove(comment) {
     return perform(async () => {
         await props.request(prefix + '/comments/' + comment.id, {}, 'DELETE');
         if (replyingTo.value?.id === comment.id) replyingTo.value = null;
-        await loadComments(Math.min(comments.value.current_page, Math.max(1, Math.ceil((comments.value.total - 1) / comments.value.per_page))));
+        await loadComments(comments.value.current_page);
+        if (comments.value.current_page > comments.value.last_page) {
+            await loadComments(comments.value.last_page);
+        }
         if (comment.thread_id && comments.value.data.some(root => root.id === comment.thread_id)) {
-            await loadReplies(comment.thread_id);
+            const page = threads.value[comment.thread_id]?.current_page ?? 1;
+            await loadReplies(comment.thread_id, page);
+            if (page > threads.value[comment.thread_id].last_page) {
+                await loadReplies(comment.thread_id, threads.value[comment.thread_id].last_page);
+            }
         }
     });
 }

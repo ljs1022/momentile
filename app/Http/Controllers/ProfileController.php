@@ -24,6 +24,7 @@ class ProfileController extends Controller
             ->whereRaw("username LIKE ? ESCAPE '!'", [$prefix.'%'])
             ->orderBy('username')
             ->paginate(20, ['id', 'username', 'name', 'bio', 'is_private', 'avatar_path'])
+            ->withQueryString()
             ->through(fn (User $user) => $user->profileSummary())
             ->toArray();
     }
