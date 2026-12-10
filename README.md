@@ -1,6 +1,6 @@
 # Momentile
 
-Momentile 是以 Laravel、Vue 和 MySQL 開發的手機友善社群網頁。第一版需求見 [MVP.md](MVP.md)。
+Momentile 是一個手機友善的照片分享社群。你可以發貼文、追蹤朋友，並決定誰能看到你的內容。專案使用 Laravel、Vue 和 MySQL，第一版需求見 [MVP.md](MVP.md)。
 
 ## 本機啟動
 
