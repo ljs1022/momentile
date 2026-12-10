@@ -48,13 +48,15 @@ class PostInteractionController extends Controller
         return $this->likeSummary($post, $actor);
     }
 
-    public function comments(Request $request, Post $post): LengthAwarePaginator
+    public function comments(Request $request, Post $post): array
     {
         $viewer = $request->user('sanctum');
         abort_unless($post->canBeViewedBy($viewer), 404);
 
-        return $post->comments()->whereNull('thread_id')->with('author')->oldest('id')->paginate(20)
+        $page = $post->comments()->whereNull('thread_id')->with('author')->oldest('id')->paginate(20)
             ->through(fn (Comment $comment) => $this->present($comment, $post, $viewer));
+
+        return $page->toArray() + ['comments_count' => $post->activeComments()->count()];
     }
 
     public function replies(Request $request, Post $post, Comment $comment): LengthAwarePaginator
@@ -142,6 +144,7 @@ class PostInteractionController extends Controller
             'id' => $comment->id,
             'body' => $comment->body,
             'thread_id' => $comment->thread_id,
+            'created_at' => $comment->created_at->toIso8601String(),
             'author' => $comment->body === null ? null : $comment->author->profileSummary(),
             'reply_to' => $comment->replyTo?->body === null ? null : $comment->replyTo->author->username,
             'can_delete' => $comment->body !== null && $viewer?->hasVerifiedEmail()

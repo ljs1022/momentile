@@ -8,7 +8,9 @@ const props = defineProps({
     profileId: { type: String, default: '' },
     postId: { type: String, default: '' },
     canPublish: { type: Boolean, default: false },
+    composerOnly: { type: Boolean, default: false },
 });
+const emit = defineEmits(['navigate', 'published']);
 const posts = ref([]);
 const cursor = ref(null);
 const busy = ref(false);
@@ -44,7 +46,9 @@ function load() {
     });
 }
 
-onMounted(load);
+onMounted(() => {
+    if (!props.composerOnly) load();
+});
 onUnmounted(clearPhotos);
 
 function selectPhotos(event) {
@@ -90,11 +94,12 @@ function publish() {
         clearPhotos();
         body.value = '';
         message.value = '貼文已發布。';
+        emit('published');
     });
 }
 
 function update(post) {
-    posts.value = posts.value.map(item => item.id === post.id ? post : item);
+    posts.value = posts.value.map(item => item.id === post.id ? { ...item, ...post } : item);
 }
 
 function remove(id) {
@@ -104,11 +109,10 @@ function remove(id) {
 </script>
 
 <template>
-    <section aria-label="貼文">
-        <form v-if="canPublish" id="new-post" @submit.prevent="publish">
-            <h2>建立貼文</h2>
-            <label>文字 <textarea v-model="body" :disabled="busy" maxlength="5000" rows="4"></textarea></label>
-            <button type="button" :disabled="busy || photos.length >= 10" @click="filePicker.click()">加入照片</button>
+    <section class="post-panel" aria-label="貼文">
+        <form v-if="canPublish" id="new-post" class="surface composer" @submit.prevent="publish">
+            <h1>建立貼文</h1>
+            <label>文字 <textarea v-model="body" :disabled="busy" maxlength="5000" rows="5" placeholder="這一刻想分享什麼？"></textarea></label>
             <input ref="filePicker" type="file" multiple hidden accept="image/jpeg,image/png,image/webp" @change="selectPhotos">
             <ol v-if="photos.length">
                 <li v-for="(photo, index) in photos" :key="photo.url">
@@ -118,13 +122,21 @@ function remove(id) {
                     <button type="button" :disabled="busy" @click="removePhoto(index)">移除</button>
                 </li>
             </ol>
-            <button :disabled="busy || (!body.trim() && !photos.length)">發布</button>
+            <div class="section-heading">
+                <button class="quiet-button" type="button" :disabled="busy || photos.length >= 10" @click="filePicker.click()">加入照片</button>
+                <button class="primary-button" :disabled="busy || (!body.trim() && !photos.length)">發布</button>
+            </div>
         </form>
-        <h2 v-if="!postId">{{ profileId ? '貼文' : '首頁動態' }}</h2>
-        <p v-if="message" role="status">{{ message }}</p>
-        <p v-if="loaded && !posts.length">
-            目前沒有貼文。<template v-if="!profileId && !postId"><a href="#search-accounts">搜尋帳號</a>或<a v-if="canPublish" href="#new-post">建立貼文</a><span v-else>先設定帳號名稱</span>。</template>
-        </p>
+        <h2 v-if="profileId" class="post-section-title">貼文</h2>
+        <h1 v-else-if="!postId && !composerOnly" class="page-title">首頁動態</h1>
+        <p v-if="message" class="feedback" role="status">{{ message }}</p>
+        <div v-if="loaded && !posts.length" class="surface empty-state">
+            <p>目前沒有貼文。</p>
+            <div v-if="!profileId && !postId" class="button-row">
+                <button type="button" @click="emit('navigate', 'search')">搜尋帳號</button>
+                <button class="primary-button" type="button" @click="emit('navigate', 'create')">建立貼文</button>
+            </div>
+        </div>
         <div v-if="profileId" class="grid">
             <a v-for="post in posts" :key="post.id" :href="'/posts/' + post.id" :aria-label="'開啟貼文 ' + post.id">
                 <img v-if="post.photos.length" :src="post.photos[0].url" alt="">
@@ -138,11 +150,13 @@ function remove(id) {
 </template>
 
 <style scoped>
-textarea { display: block; width: 100%; box-sizing: border-box; }
+.post-panel { display: grid; gap: 1rem; }
+.post-panel > button { justify-self: center; }
+.composer ol { display: grid; gap: 0.4rem; padding-left: 1.35rem; }
+.composer li button { margin-inline-start: 0.3rem; }
 ol img { width: 4rem; height: 4rem; object-fit: cover; vertical-align: middle; }
-form button { margin-block: 0.5rem; }
-.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.35rem; }
-.grid a { aspect-ratio: 1; overflow: hidden; background: #f1f1f1; color: #222; }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+.grid a { display: grid; align-items: center; aspect-ratio: 1; overflow: hidden; border-radius: 0.55rem; background: var(--tint); color: var(--text); }
 .grid img { width: 100%; height: 100%; display: block; object-fit: cover; }
-.grid span { margin: 0.4rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; white-space: pre-line; }
+.grid span { margin: 0.65rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; white-space: pre-line; }
 </style>

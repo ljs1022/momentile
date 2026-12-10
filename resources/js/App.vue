@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import AccountActivity from './AccountActivity.vue';
 import PostPanel from './PostPanel.vue';
 import ProfilePanel from './ProfilePanel.vue';
@@ -13,6 +13,35 @@ const user = ref(null);
 const ready = ref(false);
 const busy = ref(false);
 const message = ref('');
+const profileReady = ref(false);
+const unreadCount = ref(0);
+const feedVersion = ref(0);
+const navigation = [
+    ['home', '首頁', 'home'],
+    ['search', '搜尋', 'search'],
+    ['create', '發文', 'add'],
+    ['activity', '通知', 'inbox'],
+    ['profile', '個人', 'person'],
+];
+const currentTab = ref('home');
+const isDashboard = computed(() => user.value?.email_verified && mode.value !== 'reset' && !profileId && !postId);
+
+function syncNavigation() {
+    const hash = window.location.hash.slice(1);
+    currentTab.value = navigation.some(([id]) => id === hash) ? hash : 'home';
+}
+
+function navigate(tab) {
+    if (currentTab.value === tab) return;
+    currentTab.value = tab;
+    window.location.hash = tab === 'home' ? '' : tab;
+    window.scrollTo(0, 0);
+}
+
+function published() {
+    feedVersion.value += 1;
+    navigate('home');
+}
 const form = reactive({
     name: '',
     username: '',
@@ -77,6 +106,9 @@ async function request(endpoint, data, method = data === undefined ? 'GET' : 'PO
 }
 
 onMounted(async () => {
+    syncNavigation();
+    window.addEventListener('hashchange', syncNavigation);
+
     try {
         const response = await fetch('/api/session', { headers: { Accept: 'application/json' } });
         if (response.ok) user.value = await response.json();
@@ -86,6 +118,8 @@ onMounted(async () => {
         message.value = '無法取得登入狀態，請重新整理。';
     }
 });
+
+onUnmounted(() => window.removeEventListener('hashchange', syncNavigation));
 
 function changeMode(next) {
     mode.value = next;
@@ -154,45 +188,83 @@ function logout() {
     return perform(async () => {
         await request('logout', {});
         user.value = null;
+        profileReady.value = false;
+        unreadCount.value = 0;
+        navigate('home');
         changeMode('login');
     });
 }
 </script>
 
 <template>
-    <main>
-        <h1>Momentile</h1>
-        <template v-if="profileId">
-            <a href="/">首頁</a>
-            <ProfilePanel :request="request" :profile-id="profileId" />
-        </template>
-        <template v-else-if="postId">
-            <a href="/">首頁</a>
-            <PostPanel :request="request" :post-id="postId" />
-        </template>
-        <template v-else-if="ready">
-            <section v-if="user && mode !== 'reset'">
-                <h2>{{ user.email_verified ? '帳號已啟用' : '等待 Email 驗證' }}</h2>
-                <template v-if="!user.email_verified">
-                    <p>請點擊驗證信中的連結啟用帳號。</p>
-                    <button type="button" :disabled="busy" @click="resend">重寄驗證信</button>
-                </template>
-                <template v-else>
-                    <AccountActivity :request="request" />
-                    <ProfilePanel :request="request" />
-                </template>
-                <button type="button" :disabled="busy" @click="logout">登出</button>
+    <div v-if="isDashboard" class="app-layout">
+        <aside class="app-sidebar">
+            <a class="brand" href="/" aria-label="Momentile 首頁"><span class="brand-mark" aria-hidden="true"></span>Momentile</a>
+            <nav class="primary-nav" aria-label="主要導覽">
+                <button
+                    v-for="[id, label, icon] in navigation"
+                    :key="id"
+                    type="button"
+                    :class="{ active: currentTab === id }"
+                    :aria-current="currentTab === id ? 'page' : undefined"
+                    @click="navigate(id)"
+                >
+                    <span :class="['nav-icon', icon]" aria-hidden="true"></span>
+                    <span>{{ label }}</span>
+                    <span v-if="id === 'activity' && unreadCount" class="unread-count" :aria-label="unreadCount + ' 則未讀'">{{ unreadCount }}</span>
+                </button>
+            </nav>
+            <button class="desktop-logout quiet-button" type="button" :disabled="busy" @click="logout">登出</button>
+        </aside>
+        <main class="workspace">
+            <PostPanel v-show="currentTab === 'home'" :key="feedVersion" :request="request" @navigate="navigate" />
+            <section v-show="currentTab === 'create'">
+                <PostPanel v-if="profileReady" :request="request" can-publish composer-only @published="published" />
+                <div v-else class="surface">
+                    <h1>建立貼文</h1>
+                    <p>請先在個人設定完成帳號名稱。</p>
+                    <button class="primary-button" type="button" @click="navigate('profile')">前往個人設定</button>
+                </div>
             </section>
-            <section v-else>
-                <h2>{{ titles[mode] }}</h2>
+            <AccountActivity v-show="currentTab === 'activity'" :request="request" :active="currentTab === 'activity'" @unread="unreadCount = $event" />
+            <div v-show="currentTab === 'profile' || currentTab === 'search'">
+                <ProfilePanel :request="request" :panel="currentTab" @profile-ready="profileReady = $event" @logout="logout" />
+            </div>
+            <p v-if="message" class="feedback" role="status">{{ message }}</p>
+        </main>
+    </div>
+    <div v-else-if="profileId || postId">
+        <header class="public-header">
+            <a class="brand" href="/" aria-label="Momentile 首頁"><span class="brand-mark" aria-hidden="true"></span>Momentile</a>
+            <a class="quiet-button" href="/">返回首頁</a>
+        </header>
+        <main class="public-workspace">
+            <ProfilePanel v-if="profileId" :request="request" :profile-id="profileId" />
+            <PostPanel v-else :request="request" :post-id="postId" />
+        </main>
+    </div>
+    <main v-else class="auth-layout">
+        <div class="auth-decoration" aria-hidden="true"><span class="brand-mark"></span></div>
+        <section class="auth-content">
+            <a class="brand" href="/" aria-label="Momentile 首頁"><span class="brand-mark" aria-hidden="true"></span>Momentile</a>
+            <div v-if="ready && user && mode !== 'reset'" class="auth-form">
+                <h1>等待 Email 驗證</h1>
+                <p>請點擊驗證信中的連結啟用帳號。</p>
+                <button class="primary-button" type="button" :disabled="busy" @click="resend">重寄驗證信</button>
+                <button class="quiet-button" type="button" :disabled="busy" @click="logout">登出</button>
+            </div>
+            <div v-else-if="ready" class="auth-form">
+                <h1>{{ titles[mode] }}</h1>
                 <form @submit.prevent="submit">
                     <label v-if="mode === 'register'">
-                        顯示名稱
-                        <input v-model="form.name" autocomplete="name" maxlength="80" required>
+                        <span>顯示名稱</span>
+                        <input v-model="form.name" autocomplete="name" maxlength="80" placeholder="例如：小明" aria-describedby="register-name-help" required>
+                        <small id="register-name-help" class="field-help">顯示在個人頁和貼文上，可以和別人同名。</small>
                     </label>
                     <label v-if="mode === 'register'">
-                        帳號名稱（@username）
-                        <input v-model.trim="form.username" autocomplete="username" pattern="[A-Za-z0-9_]{3,30}" required>
+                        <span>帳號名稱</span>
+                        <input v-model.trim="form.username" autocomplete="username" pattern="[A-Za-z0-9_]{3,30}" placeholder="例如：ming_photo" aria-describedby="register-username-help" required>
+                        <small id="register-username-help" class="field-help">不須輸入 @，系統會顯示為 @ming_photo。朋友可用它搜尋你，名稱不能重複。限 3～30 個英文字母、數字或底線。</small>
                     </label>
                     <label>
                         Email
@@ -206,24 +278,16 @@ function logout() {
                         確認密碼
                         <input v-model="form.password_confirmation" type="password" autocomplete="new-password" required>
                     </label>
-                    <button type="submit" :disabled="busy">{{ titles[mode] }}</button>
+                    <button class="primary-button" type="submit" :disabled="busy">{{ titles[mode] }}</button>
                 </form>
                 <nav aria-label="帳號操作">
                     <button v-if="mode !== 'login'" type="button" :disabled="busy" @click="changeMode('login')">登入</button>
                     <button v-if="mode === 'login'" type="button" :disabled="busy" @click="changeMode('register')">註冊</button>
                     <button v-if="mode !== 'forgot'" type="button" :disabled="busy" @click="changeMode('forgot')">忘記密碼</button>
                 </nav>
-            </section>
-        </template>
-        <p v-else-if="!message" role="status">載入中…</p>
-        <p v-if="message" role="status">{{ message }}</p>
+            </div>
+            <p v-else-if="!message" role="status">載入中…</p>
+            <p v-if="message" class="feedback" role="status">{{ message }}</p>
+        </section>
     </main>
 </template>
-
-<style scoped>
-main { max-width: 28rem; margin: 3rem auto; padding: 0 1rem; font-family: system-ui, sans-serif; }
-form, label { display: grid; gap: 0.5rem; }
-form { gap: 1rem; }
-input, button { font: inherit; padding: 0.55rem; }
-nav { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
-</style>

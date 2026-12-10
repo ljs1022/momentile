@@ -25,6 +25,11 @@ class Post extends Model
         return $this->hasMany(Comment::class);
     }
 
+    public function activeComments(): HasMany
+    {
+        return $this->comments()->whereNotNull('body');
+    }
+
     public function likes(): HasMany
     {
         return $this->hasMany(PostLike::class);

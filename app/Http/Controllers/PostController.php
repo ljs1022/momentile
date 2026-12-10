@@ -25,7 +25,10 @@ class PostController extends Controller
 
         $page = Post::whereHas('author', fn ($query) => $query->whereNotNull('email_verified_at')->whereNotNull('username'))
             ->where(fn ($query) => $query->where('user_id', $viewer->id)->orWhereIn('user_id', $followed))
-            ->with(['author', 'photos'])->latest('created_at')->latest('id')
+            ->with(['author', 'photos'])
+            ->withCount(['likes', 'activeComments as comments_count'])
+            ->withExists(['likes as liked' => fn ($query) => $query->where('user_id', $viewer->id)])
+            ->latest('created_at')->latest('id')
             ->cursorPaginate(15);
 
         return $this->page($page, $viewer);
@@ -147,7 +150,7 @@ class PostController extends Controller
 
     private function present(Post $post, ?User $viewer): array
     {
-        return [
+        $summary = [
             'id' => $post->id,
             'author' => $post->author->profileSummary(),
             'body' => $post->body,
@@ -158,5 +161,14 @@ class PostController extends Controller
                 'url' => route('posts.photo', [$post, $photo], absolute: false),
             ]),
         ];
+
+        if (array_key_exists('likes_count', $post->getAttributes())) {
+            $summary['likes_count'] = $post->likes_count;
+            $summary['comments_count'] = $post->comments_count;
+            $summary['liked'] = $post->liked;
+            $summary['can_like'] = $viewer?->isDiscoverable() ?? false;
+        }
+
+        return $summary;
     }
 }
